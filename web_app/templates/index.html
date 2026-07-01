@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Kafka Click Coordinate Tracker</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #0f172a;
+            color: #e2e8f0;
+            user-select: none;
+        }
+        h1 { margin-bottom: 4px; }
+        p { color: #94a3b8; margin-top: 0; }
+        #status {
+            margin-top: 20px;
+            padding: 10px 16px;
+            border-radius: 8px;
+            background: #1e293b;
+            min-height: 20px;
+            font-size: 14px;
+        }
+        .dot {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            animation: fade 0.6s ease-out forwards;
+        }
+        .left { background: #38bdf8; }
+        .right { background: #f87171; }
+        @keyframes fade {
+            from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            to   { opacity: 0; transform: translate(-50%, -50%) scale(2.5); }
+        }
+    </style>
+</head>
+<body>
+    <h1>Click anywhere on the page</h1>
+    <p>Left click and right click coordinates are streamed to Kafka in real time.</p>
+    <div id="status">Waiting for a click...</div>
+
+    <script>
+        const statusEl = document.getElementById('status');
+
+        function showDot(x, y, cls) {
+            const dot = document.createElement('div');
+            dot.className = 'dot ' + cls;
+            dot.style.left = x + 'px';
+            dot.style.top = y + 'px';
+            document.body.appendChild(dot);
+            setTimeout(() => dot.remove(), 600);
+        }
+
+        async function sendCoordinates(x, y, clickType) {
+            showDot(x, y, clickType);
+            statusEl.textContent = `Sending ${clickType} click (${x}, ${y})...`;
+            try {
+                const res = await fetch('/click', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        x: x,
+                        y: y,
+                        click_type: clickType,
+                        page_url: window.location.href,
+                        client_ts: new Date().toISOString()
+                    })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    statusEl.textContent =
+                        `Sent ${clickType} click (${x}, ${y}) -> topic "${data.topic}"`;
+                } else {
+                    statusEl.textContent = `Error: ${data.error}`;
+                }
+            } catch (err) {
+                statusEl.textContent = `Request failed: ${err}`;
+            }
+        }
+
+        // Left click
+        document.addEventListener('click', (e) => {
+            sendCoordinates(e.clientX, e.clientY, 'left');
+        });
+
+        // Right click (prevent the browser context menu so we can capture it)
+        document.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            sendCoordinates(e.clientX, e.clientY, 'right');
+        });
+    </script>
+</body>
+</html>
